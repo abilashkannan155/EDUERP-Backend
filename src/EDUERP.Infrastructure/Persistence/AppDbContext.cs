@@ -24,12 +24,17 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options,ICurrent
     public DbSet<DocumentAsset> DocumentAssets=>Set<DocumentAsset>();
     public DbSet<DocumentSignature> DocumentSignatures=>Set<DocumentSignature>();
     public DbSet<PaymentIntent> PaymentIntents=>Set<PaymentIntent>();
+    public DbSet<PaymentRefund> PaymentRefunds=>Set<PaymentRefund>();
     public DbSet<StatutoryPayrollPolicy> PayrollPolicies=>Set<StatutoryPayrollPolicy>();
     public DbSet<BackupJob> BackupJobs=>Set<BackupJob>();
+    public DbSet<ReportSchedule> ReportSchedules=>Set<ReportSchedule>();
+    public DbSet<ReportRun> ReportRuns=>Set<ReportRun>();
+    public DbSet<WebhookReceipt> WebhookReceipts=>Set<WebhookReceipt>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<AppUser>().Property(x=>x.DisplayName).HasMaxLength(180).IsRequired();
         modelBuilder.Entity<Tenant>(b=>
         {
             b.ToTable("tenants");b.HasKey(x=>x.Id);b.Property(x=>x.Name).HasMaxLength(180).IsRequired();
@@ -60,7 +65,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options,ICurrent
         modelBuilder.Entity<IdempotencyRecord>(b=>
         {
             b.ToTable("idempotency_records");b.HasKey(x=>x.Id);b.HasIndex(x=>new{x.TenantId,x.ModuleCode,x.Key}).IsUnique();
-            b.Property(x=>x.Key).HasMaxLength(120);b.HasQueryFilter(x=>currentTenant.IsPlatformAdmin||(currentTenant.TenantId!=null&&x.TenantId==currentTenant.TenantId));
+            b.Property(x=>x.Key).HasMaxLength(120);b.HasQueryFilter(x=>currentTenant.IsPlatformAdmin||(currentTenant.TenantId!=null&&x.TenantId==currentTenant.TenantId&&(currentTenant.BranchId==null||x.BranchId==null||x.BranchId==currentTenant.BranchId)));
         });
         modelBuilder.Entity<RefreshToken>(b=>
         {
@@ -75,14 +80,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options,ICurrent
         });
         modelBuilder.Entity<ApprovalDecision>(b=>
         {
-            b.ToTable("approval_decisions");b.HasKey(x=>x.Id);
-            b.HasIndex(x=>new{x.TenantId,x.ApprovalRequestId,x.CreatedAt});
+            b.ToTable("approval_decisions");b.HasKey(x=>x.Id);b.HasIndex(x=>new{x.TenantId,x.ApprovalRequestId,x.CreatedAt});
             b.HasQueryFilter(x=>currentTenant.IsPlatformAdmin||(currentTenant.TenantId!=null&&x.TenantId==currentTenant.TenantId));
         });
         modelBuilder.Entity<AuditEvent>(b=>
         {
             b.ToTable("audit_events");b.HasKey(x=>x.Id);b.Property(x=>x.EntryHash).HasMaxLength(64);b.Property(x=>x.PreviousHash).HasMaxLength(64);
-            b.HasIndex(x=>new{x.TenantId,x.CreatedAt});b.HasQueryFilter(x=>currentTenant.IsPlatformAdmin||(currentTenant.TenantId!=null&&x.TenantId==currentTenant.TenantId));
+            b.HasIndex(x=>new{x.TenantId,x.CreatedAt});
+            b.HasQueryFilter(x=>currentTenant.IsPlatformAdmin||(currentTenant.TenantId!=null&&x.TenantId==currentTenant.TenantId&&(currentTenant.BranchId==null||x.BranchId==null||x.BranchId==currentTenant.BranchId)));
         });
         modelBuilder.Entity<OutboxMessage>(b=>
         {
@@ -105,15 +110,36 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options,ICurrent
             b.HasIndex(x=>new{x.TenantId,x.Reference}).IsUnique();
             b.HasQueryFilter(x=>currentTenant.IsPlatformAdmin||(currentTenant.TenantId!=null&&x.TenantId==currentTenant.TenantId&&(currentTenant.BranchId==null||x.BranchId==null||x.BranchId==currentTenant.BranchId)));
         });
+        modelBuilder.Entity<PaymentRefund>(b=>
+        {
+            b.ToTable("payment_refunds");b.HasKey(x=>x.Id);b.HasIndex(x=>new{x.TenantId,x.PaymentIntentId,x.IdempotencyKey}).IsUnique();
+            b.HasIndex(x=>x.ProviderRefundId);
+            b.HasQueryFilter(x=>currentTenant.IsPlatformAdmin||(currentTenant.TenantId!=null&&x.TenantId==currentTenant.TenantId));
+        });
         modelBuilder.Entity<StatutoryPayrollPolicy>(b=>
         {
-            b.ToTable("statutory_payroll_policies");b.HasKey(x=>x.Id);
+            b.ToTable("statutory_payroll_policies");b.HasKey(x=>x.Id);b.Property(x=>x.RulesJson).HasColumnType("jsonb");
             b.HasIndex(x=>new{x.TenantId,x.Jurisdiction,x.PolicyVersion}).IsUnique();
             b.HasQueryFilter(x=>currentTenant.IsPlatformAdmin||(currentTenant.TenantId!=null&&x.TenantId==currentTenant.TenantId));
         });
         modelBuilder.Entity<BackupJob>(b=>
         {
             b.ToTable("backup_jobs");b.HasKey(x=>x.Id);
+            b.HasQueryFilter(x=>currentTenant.IsPlatformAdmin||(currentTenant.TenantId!=null&&x.TenantId==currentTenant.TenantId));
+        });
+        modelBuilder.Entity<ReportSchedule>(b=>
+        {
+            b.ToTable("report_schedules");b.HasKey(x=>x.Id);b.Property(x=>x.DefinitionJson).HasColumnType("jsonb");
+            b.HasQueryFilter(x=>currentTenant.IsPlatformAdmin||(currentTenant.TenantId!=null&&x.TenantId==currentTenant.TenantId));
+        });
+        modelBuilder.Entity<ReportRun>(b=>
+        {
+            b.ToTable("report_runs");b.HasKey(x=>x.Id);
+            b.HasQueryFilter(x=>currentTenant.IsPlatformAdmin||(currentTenant.TenantId!=null&&x.TenantId==currentTenant.TenantId));
+        });
+        modelBuilder.Entity<WebhookReceipt>(b=>
+        {
+            b.ToTable("webhook_receipts");b.HasKey(x=>x.Id);b.HasIndex(x=>new{x.TenantId,x.Provider,x.EventId}).IsUnique();
             b.HasQueryFilter(x=>currentTenant.IsPlatformAdmin||(currentTenant.TenantId!=null&&x.TenantId==currentTenant.TenantId));
         });
     }
@@ -124,8 +150,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options,ICurrent
         {
             if(entry.State==EntityState.Added)
             {
-                if(currentTenant.TenantId is not null&&entry.Entity.TenantId!=currentTenant.TenantId&& !currentTenant.IsPlatformAdmin)
-                    throw new InvalidOperationException("Cross-tenant writes are not permitted.");
+                if(!currentTenant.IsPlatformAdmin&&(currentTenant.TenantId is null||entry.Entity.TenantId!=currentTenant.TenantId))
+                    throw new InvalidOperationException("Tenant-scoped writes require a matching authenticated tenant context.");
                 if(entry.Entity.TenantId==Guid.Empty&&currentTenant.TenantId is not null)entry.Entity.TenantId=currentTenant.TenantId.Value;
                 if(entry.Entity.TenantId==Guid.Empty)throw new InvalidOperationException("Tenant-scoped entities require a tenant id.");
             }

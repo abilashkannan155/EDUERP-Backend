@@ -1,6 +1,7 @@
 using EDUERP.Application;
 using EDUERP.Infrastructure.Documents;
 using EDUERP.Infrastructure.Identity;
+using EDUERP.Infrastructure.Notifications;
 using EDUERP.Infrastructure.Payments;
 using EDUERP.Infrastructure.Persistence;
 using EDUERP.Infrastructure.Tenancy;
@@ -37,9 +38,7 @@ public static class InfrastructureRegistration
             options.Lockout.MaxFailedAccessAttempts=5;
             options.Lockout.DefaultLockoutTimeSpan=TimeSpan.FromMinutes(15);
             options.User.RequireUniqueEmail=true;
-        }).AddRoles<IdentityRole<Guid>>()
-          .AddEntityFrameworkStores<AppDbContext>()
-          .AddDefaultTokenProviders();
+        }).AddRoles<IdentityRole<Guid>>().AddEntityFrameworkStores<AppDbContext>().AddDefaultTokenProviders();
         services.AddScoped<IPermissionService,PermissionService>();
         services.AddScoped<IAuditWriter,AuditWriter>();
         services.AddScoped<AuthService>();
@@ -48,6 +47,8 @@ public static class InfrastructureRegistration
         services.AddScoped<IDocumentStorage,LocalDocumentStorage>();
         services.AddScoped<IFileScanner,ClamAvFileScanner>();
         services.AddScoped<IDocumentSignatureService,RsaDocumentSignatureService>();
+        services.AddHttpClient<IChannelDispatcher,ChannelDispatcher>();
+        services.AddHostedService<OutboxDispatcherWorker>();
         return services;
     }
 }

@@ -19,6 +19,7 @@ public sealed class AuthService(
     AppDbContext db,
     IConfiguration configuration,
     ICurrentTenant currentTenant,
+    ITenantScopeSetter tenantScopeSetter,
     IEmailSender emailSender,
     ILogger<AuthService> logger)
 {
@@ -33,6 +34,7 @@ public sealed class AuthService(
         var configured=Encoding.UTF8.GetBytes(expected);
         if(supplied.Length!=configured.Length||!CryptographicOperations.FixedTimeEquals(supplied,configured))
             throw new AppException("bootstrap-invalid","Bootstrap authorization was not accepted.",401);
+        using var bootstrapScope=tenantScopeSetter.BeginScope(null,null,null,true);
         if(await users.Users.AnyAsync(cancellationToken))throw new AppException("bootstrap-complete","Initial administrator has already been created.",409);
         if(string.IsNullOrWhiteSpace(request.InstitutionName)||string.IsNullOrWhiteSpace(request.InstitutionSlug)||string.IsNullOrWhiteSpace(request.BranchName)||string.IsNullOrWhiteSpace(request.Email))
             throw new AppException("bootstrap-invalid-input","Institution, branch and administrator details are required.",422);
@@ -68,6 +70,7 @@ public sealed class AuthService(
             throw new AppException("invalid-credentials","Email or password is incorrect.",401);
         }
         await users.ResetAccessFailedCountAsync(user);
+        using var loginScope=tenantScopeSetter.BeginScope(request.TenantId,request.BranchId,user.Id);
         var membership=await db.TenantMemberships.IgnoreQueryFilters().AsNoTracking()
             .FirstOrDefaultAsync(x=>x.UserId==user.Id&&x.TenantId==request.TenantId&&x.IsActive&&
                 (request.BranchId==null?x.BranchId==null:(x.BranchId==null||x.BranchId==request.BranchId)),cancellationToken);
